@@ -1,0 +1,699 @@
+# ============================================================================
+# SQLITE CHEAT SHEET - Programming and Systems Development Exam
+# ============================================================================
+# This cheat sheet covers all SQLite operations you'll need for your exam
+# ============================================================================
+
+import sqlite3
+import pandas as pd
+
+# ============================================================================
+# 1. DATABASE CONNECTION AND CREATION
+# ============================================================================
+
+# --- Create/Connect to database ---
+conn = sqlite3.connect('SalesDB.db')        # Creates file if doesn't exist
+cursor = conn.cursor()                      # Create cursor object
+
+# --- In-memory database (temporary, for testing) ---
+conn = sqlite3.connect(':memory:')
+
+# --- Check if connected ---
+print("Database connected successfully")
+
+
+# ============================================================================
+# 2. CREATING TABLES
+# ============================================================================
+
+# --- Create simple table ---
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS Students (
+        Name TEXT,
+        Height INTEGER
+    )
+''')
+
+# --- Create table with multiple columns and types ---
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS Sales (
+        Date TEXT,
+        Product TEXT,
+        Quantity INTEGER,
+        Price REAL,
+        Total REAL
+    )
+''')
+
+# --- Create table with PRIMARY KEY ---
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS Products (
+        ProductID INTEGER PRIMARY KEY,
+        ProductName TEXT NOT NULL,
+        Price REAL
+    )
+''')
+
+# --- Create table with AUTOINCREMENT ---
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS Orders (
+        OrderID INTEGER PRIMARY KEY AUTOINCREMENT,
+        CustomerName TEXT,
+        OrderDate TEXT
+    )
+''')
+
+# --- Create table with UNIQUE constraint ---
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS Users (
+        UserID INTEGER PRIMARY KEY,
+        Email TEXT UNIQUE,
+        Username TEXT UNIQUE
+    )
+''')
+
+# --- Create table with FOREIGN KEY ---
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS OrderItems (
+        ItemID INTEGER PRIMARY KEY,
+        OrderID INTEGER,
+        ProductID INTEGER,
+        Quantity INTEGER,
+        FOREIGN KEY (OrderID) REFERENCES Orders(OrderID),
+        FOREIGN KEY (ProductID) REFERENCES Products(ProductID)
+    )
+''')
+
+# --- Create table with DEFAULT values ---
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS Accounts (
+        AccountID INTEGER PRIMARY KEY,
+        Balance REAL DEFAULT 0.0,
+        Status TEXT DEFAULT 'Active'
+    )
+''')
+
+# Commit the changes
+conn.commit()
+print("Table created successfully")
+
+
+# ============================================================================
+# 3. INSERTING DATA
+# ============================================================================
+
+# --- Insert single row ---
+cursor.execute('''
+    INSERT INTO Students (Name, Height)
+    VALUES ('Amy', 165)
+''')
+conn.commit()
+
+# --- Insert using parameters (SAFE from SQL injection) ---
+name = 'Ben'
+height = 172
+cursor.execute('''
+    INSERT INTO Students (Name, Height)
+    VALUES (?, ?)
+''', (name, height))
+conn.commit()
+
+# --- Insert multiple rows ---
+students = [
+    ('Ali', 166),
+    ('Yin', 180),
+    ('Mohammed', 170)
+]
+cursor.executemany('''
+    INSERT INTO Students (Name, Height)
+    VALUES (?, ?)
+''', students)
+conn.commit()
+
+# --- Insert with INSERT OR IGNORE (skip duplicates) ---
+cursor.execute('''
+    INSERT OR IGNORE INTO Sales (Date, Product, Quantity, Price, Total)
+    VALUES (?, ?, ?, ?, ?)
+''', ('2023-01-01', 'Milk', 10, 2.5, 25.0))
+conn.commit()
+
+# --- Insert with INSERT OR REPLACE (update if exists) ---
+cursor.execute('''
+    INSERT OR REPLACE INTO Products (ProductID, ProductName, Price)
+    VALUES (?, ?, ?)
+''', (1, 'Milk', 2.50))
+conn.commit()
+
+
+# ============================================================================
+# 4. INSERTING DATA FROM PANDAS DATAFRAME
+# ============================================================================
+
+# --- Method 1: Using iterrows() ---
+df = pd.DataFrame({
+    'Name': ['Amy', 'Ben', 'Ali'],
+    'Height': [165, 172, 166]
+})
+
+for index, row in df.iterrows():
+    cursor.execute('''
+        INSERT INTO Students (Name, Height)
+        VALUES (?, ?)
+    ''', (row['Name'], row['Height']))
+conn.commit()
+
+# --- Method 2: Using to_sql() (easier!) ---
+# Create connection (not cursor)
+conn = sqlite3.connect('SalesDB.db')
+
+df = pd.read_csv('sales_data.csv')
+# if_exists: 'fail', 'replace', 'append'
+df.to_sql('Sales', conn, if_exists='append', index=False)
+
+# --- Insert with duplicate prevention ---
+for index, row in df.iterrows():
+    cursor.execute('''
+        INSERT OR IGNORE INTO Sales (Date, Product, Quantity, Price, Total)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (row['Date'], row['Product'], row['Quantity'], row['Price'], row['Total']))
+conn.commit()
+print("Data inserted from DataFrame")
+
+
+# ============================================================================
+# 5. QUERYING DATA - SELECT
+# ============================================================================
+
+# --- Select all rows and columns ---
+cursor.execute('SELECT * FROM Students')
+results = cursor.fetchall()
+for row in results:
+    print(row)
+
+# --- Select specific columns ---
+cursor.execute('SELECT Name, Height FROM Students')
+results = cursor.fetchall()
+
+# --- Select with WHERE condition ---
+cursor.execute('SELECT * FROM Students WHERE Height > 170')
+results = cursor.fetchall()
+
+# --- Select with multiple conditions (AND) ---
+cursor.execute('''
+    SELECT * FROM Sales 
+    WHERE Quantity > 5 AND Price < 10
+''')
+results = cursor.fetchall()
+
+# --- Select with multiple conditions (OR) ---
+cursor.execute('''
+    SELECT * FROM Sales 
+    WHERE Product = 'Milk' OR Product = 'Bread'
+''')
+results = cursor.fetchall()
+
+# --- Select with LIKE (pattern matching) ---
+cursor.execute("SELECT * FROM Students WHERE Name LIKE 'A%'")  # Starts with A
+cursor.execute("SELECT * FROM Students WHERE Name LIKE '%i'")  # Ends with i
+cursor.execute("SELECT * FROM Students WHERE Name LIKE '%e%'") # Contains e
+
+# --- Select with IN ---
+cursor.execute('''
+    SELECT * FROM Sales 
+    WHERE Product IN ('Milk', 'Bread', 'Eggs')
+''')
+
+# --- Select with BETWEEN ---
+cursor.execute('SELECT * FROM Students WHERE Height BETWEEN 165 AND 175')
+
+# --- Select with ORDER BY (ascending) ---
+cursor.execute('SELECT * FROM Students ORDER BY Height')
+cursor.execute('SELECT * FROM Students ORDER BY Height ASC')
+
+# --- Select with ORDER BY (descending) ---
+cursor.execute('SELECT * FROM Students ORDER BY Height DESC')
+
+# --- Select with LIMIT ---
+cursor.execute('SELECT * FROM Students ORDER BY Height DESC LIMIT 5')
+
+# --- Select DISTINCT values ---
+cursor.execute('SELECT DISTINCT Product FROM Sales')
+
+
+# ============================================================================
+# 6. AGGREGATE FUNCTIONS
+# ============================================================================
+
+# --- COUNT ---
+cursor.execute('SELECT COUNT(*) FROM Students')
+count = cursor.fetchone()[0]
+print(f"Total students: {count}")
+
+# --- SUM ---
+cursor.execute('SELECT SUM(Total) FROM Sales')
+total_sales = cursor.fetchone()[0]
+print(f"Total sales: {total_sales}")
+
+# --- AVG (average) ---
+cursor.execute('SELECT AVG(Height) FROM Students')
+avg_height = cursor.fetchone()[0]
+print(f"Average height: {avg_height}")
+
+# --- MIN ---
+cursor.execute('SELECT MIN(Height) FROM Students')
+min_height = cursor.fetchone()[0]
+
+# --- MAX ---
+cursor.execute('SELECT MAX(Height) FROM Students')
+max_height = cursor.fetchone()[0]
+
+# --- Multiple aggregates in one query ---
+cursor.execute('''
+    SELECT 
+        COUNT(*) as total_count,
+        AVG(Height) as avg_height,
+        MIN(Height) as min_height,
+        MAX(Height) as max_height
+    FROM Students
+''')
+stats = cursor.fetchone()
+print(f"Count: {stats[0]}, Avg: {stats[1]}, Min: {stats[2]}, Max: {stats[3]}")
+
+
+# ============================================================================
+# 7. GROUP BY
+# ============================================================================
+
+# --- Group by single column ---
+cursor.execute('''
+    SELECT Product, SUM(Quantity) 
+    FROM Sales 
+    GROUP BY Product
+''')
+results = cursor.fetchall()
+for product, total_quantity in results:
+    print(f"{product}: {total_quantity}")
+
+# --- Group by with ORDER BY ---
+cursor.execute('''
+    SELECT Product, SUM(Quantity) 
+    FROM Sales 
+    GROUP BY Product 
+    ORDER BY SUM(Quantity) DESC
+''')
+
+# --- Group by with multiple aggregates ---
+cursor.execute('''
+    SELECT 
+        Product, 
+        SUM(Quantity) as TotalQuantity,
+        SUM(Total) as TotalSales,
+        AVG(Price) as AvgPrice
+    FROM Sales 
+    GROUP BY Product
+''')
+
+# --- Group by with HAVING (filter groups) ---
+cursor.execute('''
+    SELECT Product, SUM(Quantity) 
+    FROM Sales 
+    GROUP BY Product 
+    HAVING SUM(Quantity) > 10
+''')
+
+# --- Group by multiple columns ---
+cursor.execute('''
+    SELECT Product, Date, SUM(Quantity)
+    FROM Sales
+    GROUP BY Product, Date
+''')
+
+
+# ============================================================================
+# 8. DATE AND TIME FUNCTIONS
+# ============================================================================
+
+# --- Extract year from date ---
+cursor.execute('''
+    SELECT * FROM Sales 
+    WHERE strftime('%Y', Date) = '2023'
+''')
+
+# --- Extract month from date ---
+cursor.execute('''
+    SELECT strftime('%m', Date) as Month, SUM(Total)
+    FROM Sales
+    GROUP BY Month
+''')
+
+# --- Extract year and month ---
+cursor.execute('''
+    SELECT strftime('%Y-%m', Date) as YearMonth, SUM(Total)
+    FROM Sales
+    WHERE strftime('%Y', Date) = '2023'
+    GROUP BY YearMonth
+''')
+
+# --- Filter by date range ---
+cursor.execute('''
+    SELECT * FROM Sales 
+    WHERE Date BETWEEN '2023-01-01' AND '2023-12-31'
+''')
+
+# --- Get current date/time ---
+cursor.execute("SELECT date('now')")
+cursor.execute("SELECT datetime('now')")
+
+
+# ============================================================================
+# 9. UPDATING DATA
+# ============================================================================
+
+# --- Update single row ---
+cursor.execute('''
+    UPDATE Students 
+    SET Height = 175 
+    WHERE Name = 'Amy'
+''')
+conn.commit()
+
+# --- Update with parameters ---
+new_height = 180
+name = 'Ben'
+cursor.execute('''
+    UPDATE Students 
+    SET Height = ? 
+    WHERE Name = ?
+''', (new_height, name))
+conn.commit()
+
+# --- Update multiple columns ---
+cursor.execute('''
+    UPDATE Sales 
+    SET Quantity = 15, Total = Quantity * Price 
+    WHERE Product = 'Milk'
+''')
+conn.commit()
+
+# --- Update all rows ---
+cursor.execute('UPDATE Students SET Height = Height + 1')
+conn.commit()
+
+
+# ============================================================================
+# 10. DELETING DATA
+# ============================================================================
+
+# --- Delete specific rows ---
+cursor.execute('DELETE FROM Students WHERE Name = "Amy"')
+conn.commit()
+
+# --- Delete with condition ---
+cursor.execute('DELETE FROM Sales WHERE Quantity = 0')
+conn.commit()
+
+# --- Delete all rows (but keep table) ---
+cursor.execute('DELETE FROM Students')
+conn.commit()
+
+
+# ============================================================================
+# 11. FETCHING RESULTS
+# ============================================================================
+
+cursor.execute('SELECT * FROM Students')
+
+# --- Fetch one row ---
+row = cursor.fetchone()
+print(row)
+
+# --- Fetch all rows ---
+all_rows = cursor.fetchall()
+for row in all_rows:
+    print(row)
+
+# --- Fetch specific number of rows ---
+cursor.execute('SELECT * FROM Students')
+rows = cursor.fetchmany(5)  # Fetch 5 rows
+
+# --- Access by column index ---
+cursor.execute('SELECT Name, Height FROM Students')
+row = cursor.fetchone()
+name = row[0]
+height = row[1]
+
+# --- Get column names ---
+cursor.execute('SELECT * FROM Students')
+columns = [description[0] for description in cursor.description]
+print(columns)
+
+
+# ============================================================================
+# 12. LOADING RESULTS INTO PANDAS
+# ============================================================================
+
+# --- Method 1: Using read_sql_query ---
+conn = sqlite3.connect('SalesDB.db')
+df = pd.read_sql_query('SELECT * FROM Sales', conn)
+print(df.head())
+
+# --- Method 2: Using read_sql with parameters ---
+year = '2023'
+query = 'SELECT * FROM Sales WHERE strftime("%Y", Date) = ?'
+df = pd.read_sql_query(query, conn, params=(year,))
+
+# --- Method 3: Fetch and convert manually ---
+cursor.execute('SELECT * FROM Students')
+rows = cursor.fetchall()
+columns = [description[0] for description in cursor.description]
+df = pd.DataFrame(rows, columns=columns)
+
+
+# ============================================================================
+# 13. TABLE MANAGEMENT
+# ============================================================================
+
+# --- Check if table exists ---
+cursor.execute('''
+    SELECT name FROM sqlite_master 
+    WHERE type='table' AND name='Students'
+''')
+table_exists = cursor.fetchone() is not None
+
+# --- List all tables ---
+cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
+tables = cursor.fetchall()
+for table in tables:
+    print(table[0])
+
+# --- Get table schema ---
+cursor.execute('PRAGMA table_info(Students)')
+schema = cursor.fetchall()
+for column in schema:
+    print(column)
+
+# --- Drop table ---
+cursor.execute('DROP TABLE IF EXISTS Students')
+conn.commit()
+
+# --- Rename table ---
+cursor.execute('ALTER TABLE Students RENAME TO People')
+conn.commit()
+
+# --- Add column to existing table ---
+cursor.execute('ALTER TABLE Students ADD COLUMN Age INTEGER')
+conn.commit()
+
+
+# ============================================================================
+# 14. TRANSACTIONS
+# ============================================================================
+
+# --- Begin transaction explicitly ---
+conn.execute('BEGIN TRANSACTION')
+
+try:
+    cursor.execute('INSERT INTO Students VALUES ("Test", 170)')
+    cursor.execute('INSERT INTO Students VALUES ("Test2", 175)')
+    conn.commit()  # Commit if all successful
+except Exception as e:
+    conn.rollback()  # Rollback if error
+    print(f"Error: {e}")
+
+# --- Rollback example ---
+cursor.execute('INSERT INTO Students VALUES ("Temp", 160)')
+conn.rollback()  # This cancels the insert
+
+
+# ============================================================================
+# 15. ERROR HANDLING
+# ============================================================================
+
+# --- Safe database operations ---
+try:
+    cursor.execute('SELECT * FROM NonExistentTable')
+except sqlite3.OperationalError as e:
+    print(f"Database error: {e}")
+
+# --- Check if insert was successful ---
+cursor.execute('INSERT INTO Students VALUES (?, ?)', ('John', 180))
+if cursor.rowcount > 0:
+    print("Insert successful")
+    conn.commit()
+
+
+# ============================================================================
+# 16. CLOSING CONNECTION
+# ============================================================================
+
+# --- Close cursor and connection ---
+cursor.close()
+conn.close()
+print("Database connection closed")
+
+# --- Using context manager (automatically closes) ---
+with sqlite3.connect('SalesDB.db') as conn:
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM Students')
+    results = cursor.fetchall()
+# Connection automatically closed
+
+
+# ============================================================================
+# 17. COMMON EXAM PATTERNS
+# ============================================================================
+
+# --- PATTERN 1: Create database and table ---
+conn = sqlite3.connect('SalesDB.db')
+cursor = conn.cursor()
+cursor.execute('''
+    CREATE TABLE IF NOT EXISTS Sales (
+        Date TEXT,
+        Product TEXT,
+        Quantity INTEGER,
+        Price REAL,
+        Total REAL
+    )
+''')
+conn.commit()
+print("Database and table created")
+
+# --- PATTERN 2: Insert data from DataFrame (no duplicates) ---
+df = pd.read_csv('sales_data.csv')
+for index, row in df.iterrows():
+    cursor.execute('''
+        INSERT OR IGNORE INTO Sales (Date, Product, Quantity, Price, Total)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (row['Date'], row['Product'], row['Quantity'], row['Price'], row['Total']))
+conn.commit()
+print("Data inserted into database")
+
+# --- PATTERN 3: Calculate total sales for specific year ---
+cursor.execute('''
+    SELECT SUM(Total) FROM Sales 
+    WHERE strftime('%Y', Date) = '2023'
+''')
+total_sales = cursor.fetchone()[0]
+print(f"Total Sales in 2023: {total_sales}")
+
+# --- PATTERN 4: Product sales summary (descending order) ---
+cursor.execute('''
+    SELECT Product, SUM(Quantity) as TotalQuantity
+    FROM Sales 
+    WHERE strftime('%Y', Date) = '2023' 
+    GROUP BY Product 
+    ORDER BY TotalQuantity DESC
+''')
+product_summary = cursor.fetchall()
+print("Product Sales Summary in 2023:")
+for product, total_quantity in product_summary:
+    print(f"Product: {product}, Total Quantity Sold: {total_quantity}")
+
+# --- PATTERN 5: Monthly sales analysis ---
+cursor.execute('''
+    SELECT strftime('%Y-%m', Date) as Month, SUM(Total) as MonthlySales
+    FROM Sales
+    WHERE strftime('%Y', Date) = '2023'
+    GROUP BY Month
+    ORDER BY Month
+''')
+monthly_sales = cursor.fetchall()
+for month, sales in monthly_sales:
+    print(f"{month}: ${sales:.2f}")
+
+# --- PATTERN 6: Load query results into Pandas for visualization ---
+conn = sqlite3.connect('SalesDB.db')
+query = '''
+    SELECT Product, SUM(Quantity) as TotalQuantity
+    FROM Sales
+    GROUP BY Product
+'''
+df = pd.read_sql_query(query, conn)
+# Now you can use df with matplotlib for visualization
+
+conn.close()
+
+
+# ============================================================================
+# 18. QUICK REFERENCE - MOST COMMON OPERATIONS FOR YOUR EXAM
+# ============================================================================
+
+"""
+CONNECT TO DATABASE:
+    conn = sqlite3.connect('SalesDB.db')
+    cursor = conn.cursor()
+
+CREATE TABLE:
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS Sales (
+            Date TEXT,
+            Product TEXT,
+            Quantity INTEGER,
+            Price REAL,
+            Total REAL
+        )
+    ''')
+    conn.commit()
+
+INSERT DATA (SAFE):
+    cursor.execute('INSERT INTO Sales VALUES (?, ?, ?, ?, ?)', 
+                   (date, product, qty, price, total))
+    conn.commit()
+
+INSERT FROM DATAFRAME:
+    for _, row in df.iterrows():
+        cursor.execute('INSERT OR IGNORE INTO Sales VALUES (?, ?, ?, ?, ?)',
+                       (row['Date'], row['Product'], row['Quantity'], 
+                        row['Price'], row['Total']))
+    conn.commit()
+
+SELECT ALL:
+    cursor.execute('SELECT * FROM Sales')
+    results = cursor.fetchall()
+
+SELECT WITH CONDITION:
+    cursor.execute('SELECT * FROM Sales WHERE Product = ?', ('Milk',))
+    results = cursor.fetchall()
+
+AGGREGATE QUERIES:
+    cursor.execute('SELECT SUM(Total) FROM Sales')
+    total = cursor.fetchone()[0]
+    
+    cursor.execute('SELECT Product, SUM(Quantity) FROM Sales GROUP BY Product')
+    results = cursor.fetchall()
+
+FILTER BY YEAR:
+    cursor.execute("SELECT * FROM Sales WHERE strftime('%Y', Date) = '2023'")
+
+SORT RESULTS:
+    cursor.execute('SELECT * FROM Sales ORDER BY Total DESC')
+
+LOAD TO PANDAS:
+    df = pd.read_sql_query('SELECT * FROM Sales', conn)
+
+CLOSE CONNECTION:
+    cursor.close()
+    conn.close()
+"""
+
+print("SQLite Cheat Sheet Complete!")
